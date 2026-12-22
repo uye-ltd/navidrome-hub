@@ -9,7 +9,7 @@ MusicFolder = "/music"                                          # Folder where y
 DataFolder = "/data"                                            # Folder to store application data (DB)
 CacheFolder = "/data/cache"                                     # Folder to store cache data (transcoding, images)
 LogLevel = "info"                                               # Log level: error, warn, info, debug, trace
-LogFile = "/logs/log"                                           # Path to log file; empty = log to stderr
+LogFile = ""                                                    # Empty = stderr: Docker rotates the log and Alloy ships it to Loki
 Address = "0.0.0.0"                                             # Address the server binds to (IPv4, IPv6, or UNIX socket)
 BaseUrl = "https://navidrome.uye.rocks"                         # Base URL when running behind a reverse proxy
 Port = 4533                                                     # HTTP port Navidrome listens on
@@ -19,7 +19,7 @@ EnableInsightsCollector = false                                 # Allow anonymou
 # Advanced Configuration
 # =============================================================================
 
-Agents = "lastfm,spotify,deezer"                                # Comma-separated metadata agents for artist info/images
+Agents = "deezer"                                               # Comma-separated metadata agents; Last.fm needs an API key (see below)
 AlbumPlayCountMode = "normalized"                               # How album play count is computed: "absolute" or "normalized" (divided by track count)
 AuthRequestLimit = 5                                            # Max login attempts per IP during AuthWindowLength; 0 = disabled
 AuthWindowLength = "30s"                                        # Time window for the authentication rate limiter
@@ -30,10 +30,10 @@ ArtistArtPriority = "artist.*, album/artist.*, external"        # Order to look 
 
 Backup.Path = "/backups"                                        # Path to store backups; empty = backups disabled
 Backup.Schedule = "0 0,12 * * *"                                  # Cron schedule for automatic backups; empty = disabled
-Backup.Count = 3                                                # Number of backups to keep; 0 = disabled
+Backup.Count = 14                                               # Number of backups to keep (a week at two per day); 0 = disabled
 
 CoverArtPriority = "cover.*, folder.*, front.*, embedded, external" # Order to look for cover art; "embedded" reads from audio file tags
-CoverJpegQuality = 100                                          # JPEG quality (0–100) for resized cover art images
+CoverArtQuality = 100                                           # Quality (0–100) for resized cover art images
 
 Deezer.Enabled = true                                           # Enable Deezer integration for artist images
 Deezer.Language = "en"                                          # Language used by the Deezer integration
@@ -58,12 +58,15 @@ EnableReplayGain = true                                         # Show ReplayGai
 EnableScrobbleHistory = true                                    # Store scrobble history
 EnableSharing = true                                            # Enable the sharing feature (public links)
 EnableStarRating = false                                        # Enable 5-star ratings in the UI
-EnableTranscodingCancellation = true                            # Stop transcoding when a client disconnects mid-stream
+Transcoding.EnableCancellation = true                           # Stop transcoding when a client disconnects mid-stream
 EnableTranscodingConfig = true                                  # Allow transcoding configuration in the UI
 EnableUserEditing = true                                        # Allow regular users to edit their profile and change password
 
-ExtAuth.TrustedSources = ""                                     # Comma-separated IP CIDRs allowed to use reverse proxy auth; empty = deny all
-ExtAuth.UserHeader = "Remote-User"                              # HTTP header containing the username from an authenticating proxy
+# infra-edge reaches the container through the gateway of navidrome-net (subnet declared in infra-ansible).
+# Trusting it makes X-Real-IP the client address; otherwise all clients share one login rate limit.
+ExtAuth.TrustedSources = "172.22.3.0/24"
+# Must stay empty: with a header name here, anyone could log in as any user by sending that header.
+ExtAuth.UserHeader = ""
 
 FFmpegPath = ""                                                 # Path to ffmpeg executable; empty = auto-detect
 GATrackingID = ""                                               # Google Analytics tracking ID (format: UA-XXXXXXXX); empty = disabled
@@ -84,8 +87,8 @@ Jukebox.Default = ""                                            # Default audio 
 # Jukebox.Devices = []                                          # Explicit list of audio devices; auto-detected when empty
 
 LastFM.Enabled = true                                           # Enable Last.fm integration for scrobbling and metadata
-# LastFM.ApiKey                                                 # set via ND_LASTFM_APIKEY env var in .env
-# LastFM.Secret                                                 # set via ND_LASTFM_SECRET env var in .env
+# LastFM.ApiKey                                                 # set via ND_LASTFM_APIKEY env var
+# LastFM.Secret                                                 # set via ND_LASTFM_SECRET env var
 LastFM.Language = "en"                                          # Two-letter language code for Last.fm biographies
 LastFM.ScrobbleFirstArtistOnly = false                          # Scrobble only the first artist for multi-artist tracks
 
@@ -98,27 +101,27 @@ MaxSidebarPlaylists = 100                                       # Max playlists 
 MPVPath = ""                                                    # Path to mpv executable for Jukebox mode; empty = search in PATH
 MPVCmdTemplate = "mpv --audio-device=%d --no-audio-display %f --input-ipc-server=%s" # Command template for invoking mpv in Jukebox mode
 
-# PasswordEncryptionKey                                         # set via ND_PASSWORDENCRYPTIONKEY env var in .env
+# PasswordEncryptionKey                                         # set via ND_PASSWORDENCRYPTIONKEY env var
 
 PID.Album = "musicbrainz_albumid|albumartistid,album,albumversion,releasedate" # Tags used to derive a stable Album ID
 PID.Track = "musicbrainz_trackid|albumid,discnumber,tracknumber,title"         # Tags used to derive a stable Track ID
 
-PlaylistsPath = "/music/playlists"                              # Restrict playlist import to these folders (relative to MusicFolder, colon-separated); empty = no restriction
-        
+PlaylistsPath = "playlists"                                     # Restrict playlist import to these folders (relative to each library, colon-separated); empty = no restriction
+
 Plugins.Enabled = true                                          # Enable the plugin system
 Plugins.Folder = "/data/plugins"                                # Folder where .ndp plugin files are stored
 Plugins.AutoReload = true                                       # Auto-reload plugins when .ndp files change
 Plugins.LogLevel = ""                                           # Log level for plugins; empty = inherit Navidrome's LogLevel
 Plugins.CacheSize = "200MB"                                     # Size of the plugin compilation cache
-        
+
 PreferSortTags = false                                          # Use Sort_* tags (e.g. SortAlbumArtist) for UI column sorting
-        
-Prometheus.Enabled = true                                       # Expose a Prometheus metrics endpoint
+
+Prometheus.Enabled = false                                      # The endpoint would be public on the site: set Prometheus.Password before enabling
 Prometheus.MetricsPath = "/metrics"                             # URL path for the Prometheus metrics endpoint
-# Prometheus.Password                                           # set via ND_PROMETHEUS_PASSWORD env var in .env
-        
-RecentlyAddedByModTime = false                                  # Sort "Recently Added" by file modification time; false = use import time
-        
+# Prometheus.Password                                           # set via ND_PROMETHEUS_PASSWORD env var
+
+RecentlyAddedBy = "scan"                                        # Date for "Recently Added": scan (import time), birth or modtime
+
 Scanner.Enabled = true                                          # Enable automatic music library scanning
 Scanner.Schedule = "0"                                          # Cron schedule for automatic scans; "0" = disabled
 Scanner.WatcherWait = "5s"                                      # Delay after a file change before triggering a scan (avoids scanning incomplete files)
@@ -126,26 +129,23 @@ Scanner.ScanOnStartup = true                                    # Scan the music
 Scanner.ArtistJoiner = " • "                                    # Separator string used when displaying multiple artists
 Scanner.FollowSymlinks = true                                   # Follow symbolic links when scanning directories
 Scanner.PurgeMissing = "full"                                  # When to purge missing files from the DB: "never", "always", or "full" (only after a full scan)
-        
-SearchFullString = false                                        # Match search queries anywhere in a field, not just at word boundaries (useful for CJK languages)
+
+Search.FullString = false                                       # Match search queries anywhere in a field, not just at word boundaries (useful for CJK languages)
 SessionTimeout = "48h"                                          # How long before an idle web UI session is closed
 ShareURL = ""                                                   # Base URL for shared links; useful when the server address is not publicly reachable
 SmartPlaylistRefreshDelay = "5s"                                # How often Smart Playlists are refreshed
-        
-Spotify.ID = ""                                                 # Spotify Client ID; required for artist images via Spotify
-Spotify.Secret = ""                                             # Spotify Client Secret; required for artist images via Spotify
-        
+
 Subsonic.AppendSubtitle = true                                  # Append the subtitle tag to song titles in Subsonic API responses
 Subsonic.ArtistParticipations = false                           # Include albums where the artist participates (e.g. VA compilations) in artist album lists
 Subsonic.DefaultReportRealPath = false                          # Report real file paths in the API (security risk; disabled by default)
 Subsonic.EnableAverageRating = true                             # Include averageRating in Subsonic API responses
 Subsonic.LegacyClients = "DSub"                                 # Comma-separated list of clients that don't support OpenSubsonic API improvements
-        
+
 # Tags = []                                                     # Custom tags to import from music files; see docs for structure
-        
-# TLSCert                                                       # set via ND_TLSCERT env var in .env
-# TLSKey                                                        # set via ND_TLSKEY env var in .env
-        
+
+# TLSCert                                                       # set via ND_TLSCERT env var
+# TLSKey                                                        # set via ND_TLSKEY env var
+
 TranscodingCacheSize = "1000MB"                                 # Size of the transcoding cache; 0 = disabled
 
 UILoginBackgroundUrl = "https://navidrome.uye.rocks/static/images_/uye_bg.webp"    # Custom background image URL for the login page; empty = random image from Unsplash

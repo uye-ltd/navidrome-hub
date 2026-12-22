@@ -1,3 +1,12 @@
 .env
 .claude/settings*
 .DS_Store
+
+# Runtime data of a local or production run: the database holds user accounts
+/data/*
+!/data/cache/
+/data/cache/*
+!/data/cache/.gitkeep
+/backups/*
+!/backups/.gitkeep
+/logs/
