@@ -14,13 +14,15 @@ Docker Compose configuration for the Navidrome UYE media server.
 
 Navidrome runs plain HTTP inside the container. SSL should be terminated at the reverse proxy.
 
+In production the proxy is NGINX from the `infra-edge` repository (site file `nginx/templates/sites/navidrome.conf.template`): `https://navidrome.uye.rocks` -> `127.0.0.1:4533`.
+
 Set `BaseUrl` in `data/config.toml` to your public HTTPS URL:
 
 ```toml
 BaseUrl = "https://music.yourdomain.com"
 ```
 
-Configure your reverse proxy to forward to `http://<host>:4533` and pass these headers:
+The reverse proxy must forward to `http://127.0.0.1:4533` and pass these headers:
 
 ```
 X-Forwarded-For
@@ -29,12 +31,7 @@ X-Real-IP
 Host
 ```
 
-To prevent direct access to Navidrome (bypassing the proxy), restrict the host binding in `docker-compose.yaml`:
-
-```yaml
-ports:
-  - "127.0.0.1:4533:4533"
-```
+To prevent direct access to Navidrome (bypassing the proxy), `docker-compose.yaml` binds the port to loopback only (`127.0.0.1:4533:4533`), so LAN clients must use the HTTPS address.
 
 `TLSCert`/`TLSKey` should remain unset — those are only for running Navidrome with direct TLS.
 
@@ -75,6 +72,8 @@ sudo systemctl enable --now webhook
 ```
 
 **5. Patch default Navidrome static with custom assets**
+Not active in production: the `infra-edge` NGINX does not serve static files or favicons, so Navidrome's built-in ones are shown. The Caddy setup below is only an example for a proxy that can serve them.
+
 Use the reverse proxy to intercept requests for favicons and static images,
 serving them from `static/favicons/` and `static/images_/` on the host instead of
 from the Navidrome container.
@@ -118,4 +117,4 @@ Repo → Settings → Webhooks → Add webhook:
 2. GitHub → Settings → Webhooks → Recent Deliveries — should show `200`
 3. On server: `journalctl -u webhook -f`
 4. `docker compose ps` should show the updated container
-5. In a browser, verify favicons and the custom login background appear correctly on `navidrome.uye.rocks`
+5. In a browser, verify that `navidrome.uye.rocks` opens and plays music
