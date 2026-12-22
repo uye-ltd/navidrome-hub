@@ -1,95 +1,61 @@
 # navidrome-hub
 
-Docker Compose configuration for the Navidrome UYE media server.
+Navidrome for the UYE media server: the configuration, custom icons and login background, packaged
+as two signed images.
 
-## Setup
+| Image | Contents | Production port |
+|---|---|---|
+| `ghcr.io/uye-ltd/navidrome-hub` | upstream Navidrome + `docker/navidrome/navidrome.toml` | `127.0.0.1:4533` |
+| `ghcr.io/uye-ltd/navidrome-static` | nginx + `static/` | `127.0.0.1:4534` |
 
-1. Copy `.env.example` to `.env` and fill in your values
-2. Start the stack:
-   ```bash
-   docker compose up -d
-   ```
-
-## Reverse Proxy (SSL Termination)
-
-Navidrome runs plain HTTP inside the container. SSL should be terminated at the reverse proxy.
-
-In production the proxy is NGINX from the `infra-edge` repository (site file `nginx/templates/sites/navidrome.conf.template`): `https://navidrome.uye.rocks` -> `127.0.0.1:4533`.
-
-Set `BaseUrl` in `data/navidrome.toml` to your public HTTPS URL:
-
-```toml
-BaseUrl = "https://music.yourdomain.com"
-```
-
-The reverse proxy must forward to `http://127.0.0.1:4533` and pass these headers:
+## Deployment
 
 ```
-X-Forwarded-For
-X-Forwarded-Proto: https
-X-Real-IP
-Host
+merge to main → CI: smoke test, build, sign, promote `latest` → uye-deploy on the server picks it up
 ```
 
-To prevent direct access to Navidrome (bypassing the proxy), `docker-compose.yaml` binds the port to loopback only (`127.0.0.1:4533:4533`), so LAN clients must use the HTTPS address.
+The executor (`infra-ansible`, `roles/uye_deploy`) checks for a new release every few minutes,
+verifies the signatures, starts the containers, waits for their health and restores the previous
+images on failure. **Merging to `main` is a production deploy**, and every merge restarts Navidrome.
 
-`TLSCert`/`TLSKey` should remain unset — those are only for running Navidrome with direct TLS.
+`infra-ansible` also owns the Compose manifests, volumes, network and the password encryption key.
+First install: `playbooks/navidrome.yml` there. Result of the last cycle, on the server:
+`cat /run/uye-deploy/status.json`.
 
-## Auto-Deploy via Webhook
+### Updating Navidrome
 
-On every push to `main`, GitHub sends a signed POST request to the server, which pulls the latest code and restarts the stack.
+Dependabot proposes new upstream versions. Read the release notes before merging:
 
-```
-GitHub push → POST /hooks/deploy → entrypoint.sh → git pull → deploy.sh → docker compose up -d
-```
+- **A rollback restores the image, not the database.** An older Navidrome must not run on a database
+  that a newer one has migrated.
+- The executor waits 180 seconds for health. If a release has a heavy migration, first run it on a
+  copy of the database and measure it.
 
-`entrypoint.sh` is the fixed script called by the webhook. It pulls the latest code first, then `exec`s into `deploy.sh`, ensuring the always-current version of `deploy.sh` runs on every deploy. **Do not add deploy logic to `entrypoint.sh`** — keep it minimal so it rarely needs to change.
+To go back after a migration, revert the version in `main` and restore a backup from before the
+update. Backups are taken twice a day, 14 are kept, in `/data/.navidrome-backups` on the server.
 
-### Server-side setup (one-time)
+## Reverse proxy
 
-**1. Clone the repo**
+NGINX from `infra-edge` (`nginx/templates/sites/navidrome.conf.template`) terminates TLS for
+`https://navidrome.uye.rocks`. It sends the icon paths under `/app/` and `/static/images_/` to the
+static container and falls back to Navidrome if a file is missing. A new kind of icon needs its path
+in that file.
+
+`ExtAuth.TrustedSources` in `navidrome.toml` must equal the subnet of `navidrome-net` in
+`infra-ansible`. It makes Navidrome take the client address from the proxy, so login limits count per
+client. `ExtAuth.UserHeader` must stay empty, otherwise a request header could log anyone in.
+
+## Local run
+
 ```bash
-git clone https://github.com/<org>/navidrome-hub /home/rwrotson/navidrome-hub
+cp .env.example .env   # set NAVIDROME_MUSIC_PATH
+docker compose up --build
 ```
 
-**2. Install the webhook daemon**
+Smoke test, the same as in CI:
+
 ```bash
-sudo apt install webhook
+docker build -t nh:dev -f docker/navidrome/Dockerfile .
+docker build -t ns:dev -f docker/static/Dockerfile .
+tests/smoke.sh nh:dev ns:dev
 ```
-
-**3. Install the systemd unit from the repo**
-```bash
-sudo cp /home/rwrotson/navidrome-hub/webhook.service /etc/systemd/system/webhook.service
-sudo systemctl daemon-reload
-```
-
-`webhook.service` loads `.env` via `EnvironmentFile=`, so `WEBHOOK_SECRET` (and other
-variables) are available to the webhook binary without hardcoding them in the unit.
-
-**4. Enable and start**
-```bash
-sudo systemctl enable --now webhook
-```
-
-**5. Custom icons and login background**
-
-The `static` service serves `static/favicons/` as `/app/<file>` and `static/images_/` as
-`/static/images_/<file>` on `127.0.0.1:4534`. The `infra-edge` NGINX sends requests for these paths
-there and falls back to Navidrome's built-in files. A new kind of icon needs its path in the
-`infra-edge` site file.
-
-### GitHub webhook setup
-
-Repo → Settings → Webhooks → Add webhook:
-- **Payload URL**: `http://<server-ip>:9000/hooks/deploy`
-- **Content type**: `application/json`
-- **Secret**: same value as `WEBHOOK_SECRET` in `.env`
-- **Events**: Just the push event
-
-### Verification
-
-1. Push a commit to `main`
-2. GitHub → Settings → Webhooks → Recent Deliveries — should show `200`
-3. On server: `journalctl -u webhook -f`
-4. `docker compose ps` should show the updated container
-5. In a browser, verify that `navidrome.uye.rocks` plays music and shows the custom icons and login background
