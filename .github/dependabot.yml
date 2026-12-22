@@ -3,6 +3,13 @@ updates:
   - package-ecosystem: docker
     directories: [/docker/navidrome, /docker/static]
     schedule: {interval: weekly}
+    ignore:
+      # nginx: patch releases only. Stay on the stable branch and bump branches by hand,
+      # otherwise Dependabot moves us to mainline. Both spellings of the image name.
+      - dependency-name: nginx
+        update-types: [version-update:semver-minor, version-update:semver-major]
+      - dependency-name: library/nginx
+        update-types: [version-update:semver-minor, version-update:semver-major]
   - package-ecosystem: github-actions
     directory: /
     schedule: {interval: monthly}
