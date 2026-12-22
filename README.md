@@ -14,13 +14,15 @@ Docker Compose configuration for the Navidrome UYE media server.
 
 Navidrome runs plain HTTP inside the container. SSL should be terminated at the reverse proxy.
 
-Set `BaseUrl` in `data/config.toml` to your public HTTPS URL:
+In production the proxy is NGINX from the `infra-edge` repository (site file `nginx/templates/sites/navidrome.conf.template`): `https://navidrome.uye.rocks` -> `127.0.0.1:4533`.
+
+Set `BaseUrl` in `data/navidrome.toml` to your public HTTPS URL:
 
 ```toml
 BaseUrl = "https://music.yourdomain.com"
 ```
 
-Configure your reverse proxy to forward to `http://<host>:4533` and pass these headers:
+The reverse proxy must forward to `http://127.0.0.1:4533` and pass these headers:
 
 ```
 X-Forwarded-For
@@ -29,12 +31,7 @@ X-Real-IP
 Host
 ```
 
-To prevent direct access to Navidrome (bypassing the proxy), restrict the host binding in `docker-compose.yaml`:
-
-```yaml
-ports:
-  - "127.0.0.1:4533:4533"
-```
+To prevent direct access to Navidrome (bypassing the proxy), `docker-compose.yaml` binds the port to loopback only (`127.0.0.1:4533:4533`), so LAN clients must use the HTTPS address.
 
 `TLSCert`/`TLSKey` should remain unset — those are only for running Navidrome with direct TLS.
 
@@ -74,35 +71,12 @@ variables) are available to the webhook binary without hardcoding them in the un
 sudo systemctl enable --now webhook
 ```
 
-**5. Patch default Navidrome static with custom assets**
-Use the reverse proxy to intercept requests for favicons and static images,
-serving them from `static/favicons/` and `static/images_/` on the host instead of
-from the Navidrome container.
+**5. Custom icons and login background**
 
-e.g.:
-```caddy
-navidrome.uye.rocks {
-    @appstatic {                                                                      
-      path /app/*                                                                   
-      file {                                                                        
-          root /home/rwrotson/navidrome-hub/static
-          try_files {path}                                                          
-      }                   
-    }    
-    handle @appstatic {
-        root * /home/rwrotson/navidrome-hub/static
-        file_server                               
-    }                                                                                 
-                                                                                      
-    @staticimages path /static/images_/*                                              
-    handle @staticimages {                                                            
-        root * /home/rwrotson/navidrome-hub
-        file_server                        
-    }              
-     
-    reverse_proxy localhost:4533
-}
-```
+The `static` service serves `static/favicons/` as `/app/<file>` and `static/images_/` as
+`/static/images_/<file>` on `127.0.0.1:4534`. The `infra-edge` NGINX sends requests for these paths
+there and falls back to Navidrome's built-in files. A new kind of icon needs its path in the
+`infra-edge` site file.
 
 ### GitHub webhook setup
 
@@ -118,4 +92,4 @@ Repo → Settings → Webhooks → Add webhook:
 2. GitHub → Settings → Webhooks → Recent Deliveries — should show `200`
 3. On server: `journalctl -u webhook -f`
 4. `docker compose ps` should show the updated container
-5. In a browser, verify favicons and the custom login background appear correctly on `navidrome.uye.rocks`
+5. In a browser, verify that `navidrome.uye.rocks` plays music and shows the custom icons and login background
