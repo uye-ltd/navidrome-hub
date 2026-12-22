@@ -41,8 +41,8 @@ Deezer.Language = "en"                                          # Language used 
 DefaultDownsamplingFormat = "opus"                              # Format to transcode to when a client requests downsampling
 DefaultLanguage = "en"                                          # Default UI language for new browser sessions
 DefaultTheme = "AMusic"                                           # Default UI theme for new browser sessions
-DefaultShareExpiration = "8760h"                                # Default expiration for new public share links (8760h = 1 year)
-DefaultDownloadableShare = true                                 # Whether newly created shares are downloadable by default
+DefaultShareExpiration = "720h"                                 # Default expiration for new public share links (720h = 30 days)
+DefaultDownloadableShare = false                                # Whether newly created shares are downloadable by default
 DefaultUIVolume = 80                                            # Default player volume (0–100) for new browser sessions
 
 EnableArtworkPrecache = true                                    # Pre-cache artwork images for newly added music
@@ -59,7 +59,7 @@ EnableScrobbleHistory = true                                    # Store scrobble
 EnableSharing = true                                            # Enable the sharing feature (public links)
 EnableStarRating = false                                        # Enable 5-star ratings in the UI
 Transcoding.EnableCancellation = true                           # Stop transcoding when a client disconnects mid-stream
-EnableTranscodingConfig = true                                  # Allow transcoding configuration in the UI
+EnableTranscodingConfig = false                                 # Keep off: it lets an admin account run any command in the container. Existing profiles still work
 EnableUserEditing = true                                        # Allow regular users to edit their profile and change password
 
 # infra-edge reaches the container through the gateway of navidrome-net (subnet declared in infra-ansible).
@@ -108,7 +108,7 @@ PID.Track = "musicbrainz_trackid|albumid,discnumber,tracknumber,title"         #
 
 PlaylistsPath = "playlists"                                     # Restrict playlist import to these folders (relative to each library, colon-separated); empty = no restriction
 
-Plugins.Enabled = true                                          # Enable the plugin system
+Plugins.Enabled = false                                         # Enable the plugin system
 Plugins.Folder = "/data/plugins"                                # Folder where .ndp plugin files are stored
 Plugins.AutoReload = true                                       # Auto-reload plugins when .ndp files change
 Plugins.LogLevel = ""                                           # Log level for plugins; empty = inherit Navidrome's LogLevel

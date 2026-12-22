@@ -34,6 +34,12 @@ Dependabot proposes new upstream versions. Read the release notes before merging
 To go back after a migration, revert the version in `main` and restore a backup from before the
 update. Backups are taken twice a day, 14 are kept, in `/data/.navidrome-backups` on the server.
 
+### Adding a music folder
+
+The container sees only the top-level music folders listed in
+`infra-ansible/roles/uye_deploy/files/compose/navidrome.yml`, not the whole disk. A new top-level
+folder needs a mount there.
+
 ## Reverse proxy
 
 NGINX from `infra-edge` (`nginx/templates/sites/navidrome.conf.template`) terminates TLS for

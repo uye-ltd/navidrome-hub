@@ -55,6 +55,13 @@ metrics=$(curl -s "$app/metrics")
 curl -fs -o /dev/null -H 'Content-Type: application/json' \
     -d '{"username":"admin","password":"smoke-password"}' "$app/auth/createAdmin" || fail 'could not create the admin'
 
+# Editing transcoding commands means running commands in the container.
+token=$(curl -fs -H 'Content-Type: application/json' -d '{"username":"admin","password":"smoke-password"}' \
+    "$app/auth/login" | jq -er .token) || fail 'could not log in'
+status=$(curl -s -o /dev/null -w '%{http_code}' -X POST -H "X-ND-Authorization: Bearer $token" \
+    -H 'Content-Type: application/json' -d '{"name":"x","targetFormat":"mp3","command":"true"}' "$app/api/transcoding")
+[[ "$status" = 4* ]] || fail "an admin can add transcoding commands (HTTP $status)"
+
 # A client header must never log anyone in.
 for header in Remote-User X-Forwarded-User; do
     body=$(curl -s -H "$header: admin" "$app/rest/ping.view?v=1.16.1&c=smoke&f=json")
